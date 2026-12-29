@@ -1,0 +1,60 @@
+domain: kernel
+title: Kernel parameters
+guide: docs/05-filesystem-kernel-boot.md
+controls:
+  - id: LNX-28
+    title: Enable address space randomization and hide kernel addresses
+    severity: high
+    rationale: Kernel addresses and kernel logs help turn a local bug into a working privilege escalation.
+    implementation: Set kernel.randomize_va_space = 2, kernel.kptr_restrict = 1 (or 2 to hide addresses from every user), and kernel.dmesg_restrict = 1 in /etc/sysctl.d/90-hardening.conf. Add kernel.perf_event_paranoid = 3 if unprivileged users do not need performance profiling; check which maximum value the running kernel accepts.
+    verify:
+      - sysctl kernel.randomize_va_space kernel.kptr_restrict kernel.dmesg_restrict
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Initial Setup"
+      - NIST SP 800-53 Rev. 5 CM-6
+      - NIST SP 800-53 Rev. 5 SC-39
+  - id: LNX-29
+    title: Restrict process tracing and core dumps
+    severity: medium
+    rationale: Core dumps and process tracing can expose passwords, tokens, and private keys held in process memory.
+    implementation: Set kernel.yama.ptrace_scope = 1 and fs.suid_dumpable = 0. Configure systemd-coredump or the distribution's crash handler to limit who can read dumps. Keep core dumps if the operations team needs them, but restrict storage to root.
+    verify:
+      - sysctl kernel.yama.ptrace_scope fs.suid_dumpable
+      - coredumpctl list --no-pager -n 10
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Initial Setup"
+      - NIST SP 800-53 Rev. 5 SC-28
+      - NIST SP 800-53 Rev. 5 AC-6
+  - id: LNX-30
+    title: Reject ICMP redirects and source-routed packets
+    severity: medium
+    rationale: Accepting redirects or source routes lets network traffic change the path packets take through the host.
+    implementation: For all and default, set net.ipv4.conf.*.accept_redirects, secure_redirects, send_redirects, and accept_source_route to 0. Set net.ipv6.conf.*.accept_redirects and accept_source_route to 0. Interface-specific settings can override all, so check the effective interfaces too.
+    verify:
+      - sysctl net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.accept_source_route net.ipv6.conf.all.accept_redirects
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Network Configuration"
+      - NIST SP 800-53 Rev. 5 SC-7
+      - NIST SP 800-53 Rev. 5 CM-6
+  - id: LNX-31
+    title: Enable reverse path filtering and SYN cookies
+    severity: medium
+    rationale: Strict reverse path checks drop packets with an implausible source address. SYN cookies keep the server accepting connections when the half-open connection queue fills.
+    implementation: Set net.ipv4.conf.all.rp_filter and net.ipv4.conf.default.rp_filter to 1 for hosts with symmetric routing. Use 2 on hosts with asymmetric routing and document why. Set net.ipv4.tcp_syncookies = 1.
+    verify:
+      - sysctl net.ipv4.conf.all.rp_filter net.ipv4.conf.default.rp_filter net.ipv4.tcp_syncookies
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Network Configuration"
+      - NIST SP 800-53 Rev. 5 SC-5
+      - NIST SP 800-53 Rev. 5 SC-7
+  - id: LNX-32
+    title: Keep IP forwarding off unless the host routes traffic
+    severity: medium
+    rationale: A host that forwards packets can bridge two networks. Routers, VPN gateways, and container hosts are the usual exceptions.
+    implementation: Set net.ipv4.ip_forward = 0 and net.ipv6.conf.all.forwarding = 0 on ordinary servers. If Docker or another router role needs forwarding, leave it enabled, restrict forwarded traffic in the firewall, and record an exception.
+    verify:
+      - sysctl net.ipv4.ip_forward net.ipv6.conf.all.forwarding
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Network Configuration"
+      - NIST SP 800-53 Rev. 5 SC-7
+      - NIST SP 800-53 Rev. 5 CM-7

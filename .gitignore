@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Local configuration exports and reports
+exports/
+reports/
+*.sarif
+lnxcheck*.json
+
+# Secrets and private keys
+*.pem
+*.key
+.env
+.env.*

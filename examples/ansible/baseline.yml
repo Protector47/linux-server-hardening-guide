@@ -1,0 +1,110 @@
+---
+# Installs drop-in configuration on servers you manage.
+# Run with --check --diff first and limit the first run to one test host.
+# The playbook writes files but does not restart or reload services.
+- name: Install Linux server hardening drop-ins
+  hosts: linux_servers
+  become: true
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+
+  vars:
+    lnx_baseline:
+      - path: etc/ssh/sshd_config.d/00-hardening.conf
+        mode: "0644"
+      - path: etc/sysctl.d/90-hardening.conf
+        mode: "0644"
+      - path: etc/systemd/journald.conf.d/90-hardening.conf
+        mode: "0644"
+      - path: etc/audit/rules.d/60-hardening.rules
+        mode: "0640"
+
+  pre_tasks:
+    - name: Check that the administrator group exists
+      ansible.builtin.getent:
+        database: group
+        key: linux-admins
+
+    - name: Check that the administrator group has members
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.getent_group['linux-admins'][2] | length > 0
+        fail_msg: "linux-admins has no members listed in /etc/group. Check the group before continuing."
+
+    - name: Read the main SSH server configuration
+      ansible.builtin.slurp:
+        src: /etc/ssh/sshd_config
+      register: sshd_main
+
+    - name: Confirm that sshd reads drop-in files
+      ansible.builtin.assert:
+        that:
+          - (sshd_main.content | b64decode) is search(lnx_include_pattern)
+        fail_msg: "/etc/ssh/sshd_config does not include /etc/ssh/sshd_config.d/*.conf."
+      vars:
+        lnx_include_pattern: '(?m)^s*Includes+/etc/ssh/sshd_config.d/*.conf'
+
+    - name: Check existing destination files
+      ansible.builtin.stat:
+        path: "/{{ item.path }}"
+      loop: "{{ lnx_baseline }}"
+      register: existing_files
+
+    - name: Calculate checksums of local baseline files
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/../rootfs/{{ item.path }}"
+      loop: "{{ lnx_baseline }}"
+      register: source_files
+      delegate_to: localhost
+      become: false
+
+    - name: Stop if an existing file differs from the baseline
+      ansible.builtin.assert:
+        that:
+          - >-
+            not existing_files.results[index].stat.exists
+            or (
+              existing_files.results[index].stat.isreg | default(false)
+              and existing_files.results[index].stat.checksum | default('')
+              == source_files.results[index].stat.checksum
+            )
+        fail_msg: "/{{ item.path }} already exists and differs. Review it before running this playbook again."
+      loop: "{{ lnx_baseline }}"
+      loop_control:
+        index_var: index
+
+  tasks:
+    - name: Inspect destination directories
+      ansible.builtin.stat:
+        path: "/{{ item.path | dirname }}"
+      loop: "{{ lnx_baseline }}"
+      register: destination_dirs
+
+    - name: Create missing destination directories
+      ansible.builtin.file:
+        path: "/{{ item.item.path | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop: "{{ destination_dirs.results }}"
+      loop_control:
+        label: "{{ item.item.path | dirname }}"
+      when: not item.stat.exists
+
+    - name: Install baseline drop-ins
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../rootfs/{{ item.path }}"
+        dest: "/{{ item.path }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop: "{{ lnx_baseline }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Validate SSH configuration after copying
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+      when: not ansible_check_mode

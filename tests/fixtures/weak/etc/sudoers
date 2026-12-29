@@ -1,0 +1,7 @@
+Defaults !env_reset
+Defaults timestamp_timeout=-1
+root ALL=(ALL:ALL) ALL
+%wheel ALL=(ALL:ALL) NOPASSWD: ALL
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app.service
+backup ALL=(root) /usr/bin/tar -cf /tmp/backup.tar /srv/*
+@includedir /etc/sudoers.d

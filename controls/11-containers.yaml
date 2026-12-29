@@ -1,0 +1,42 @@
+domain: containers
+title: Container runtime basics on the host
+guide: docs/01-rollout.md
+controls:
+  - id: LNX-54
+    title: Treat access to the container runtime as root access
+    severity: high
+    rationale: Members of the docker group can normally start a container that mounts the host filesystem. Rootful runtime access is equivalent to local root.
+    implementation: Install a container runtime only on hosts that need it. Keep the docker group empty or limited to named administrators, and prefer rootless Podman or rootless Docker for untrusted workloads. Record who can reach the runtime socket.
+    verify:
+      - getent group docker
+      - ls -l /var/run/docker.sock /run/podman/podman.sock
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Services"
+      - "CIS Benchmark for Docker: Docker daemon configuration"
+      - NIST SP 800-53 Rev. 5 AC-6
+      - NIST SP 800-53 Rev. 5 SC-39
+  - id: LNX-55
+    title: Do not expose the container runtime API without authentication
+    severity: critical
+    rationale: An unauthenticated Docker or Podman TCP socket lets any client that can reach it run containers on the host.
+    implementation: Leave the runtime on its local Unix socket. If remote administration is required, use SSH to the host. Check systemd units and daemon.json for tcp:// listeners. Bind published container ports to 127.0.0.1 unless the service is meant to be public, because Docker's published ports can bypass ufw rules.
+    verify:
+      - sudo cat /etc/docker/daemon.json
+      - ss -lntp
+      - systemctl cat docker.service
+    references:
+      - "CIS Benchmark for Docker: Docker daemon configuration"
+      - NIST SP 800-53 Rev. 5 SC-7
+      - NIST SP 800-53 Rev. 5 AC-17
+  - id: LNX-56
+    title: Avoid privileged containers and host mounts
+    severity: high
+    rationale: A privileged container or a container with the host's root directory mounted can usually change the host itself.
+    implementation: Run containers as a non-root user, drop unneeded capabilities, and do not use --privileged, host PID namespaces, or writable mounts of /. Keep the default seccomp profile and SELinux or AppArmor confinement enabled. This guide stops at the host; cluster controls are outside its scope.
+    verify:
+      - docker ps --no-trunc
+      - podman ps --no-trunc
+    references:
+      - "CIS Benchmark for Docker: Container Images and Build File, Container Runtime"
+      - NIST SP 800-53 Rev. 5 SC-39
+      - NIST SP 800-53 Rev. 5 AC-6

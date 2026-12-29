@@ -1,0 +1,44 @@
+domain: mac
+title: Mandatory access control
+guide: docs/08-selinux-apparmor.md
+controls:
+  - id: LNX-46
+    title: Run SELinux in enforcing mode on the RHEL family
+    severity: high
+    rationale: SELinux confines processes even when file permissions would allow an action. In permissive mode it only logs denials.
+    implementation: Set SELINUX=enforcing and SELINUXTYPE=targeted in /etc/selinux/config. If a host has been disabled, follow the documented relabel and permissive testing steps before enforcing. Do not disable SELinux to fix an application error.
+    verify:
+      - getenforce
+      - sestatus
+      - cat /etc/selinux/config
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - "DISA STIG for RHEL and Ubuntu: Mandatory access control"
+      - NIST SP 800-53 Rev. 5 AC-3
+      - NIST SP 800-53 Rev. 5 AC-6
+  - id: LNX-47
+    title: Keep AppArmor enabled with enforced profiles on Ubuntu and Debian
+    severity: high
+    rationale: AppArmor limits which files, capabilities, and network operations a profiled program can use.
+    implementation: Keep the apparmor and apparmor-utils packages installed and apparmor.service enabled. Confirm that the kernel booted with AppArmor enabled. Move profiles for server applications to enforce mode after testing.
+    verify:
+      - sudo aa-status
+      - systemctl is-enabled apparmor
+      - cat /sys/module/apparmor/parameters/enabled
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - NIST SP 800-53 Rev. 5 AC-3
+      - NIST SP 800-53 Rev. 5 AC-6
+  - id: LNX-48
+    title: Resolve MAC denials with narrow policy changes
+    severity: medium
+    rationale: Switching a whole service to permissive mode hides the denial and removes confinement. Many denials come from a wrong file label or a path the application was never supposed to use.
+    implementation: Read the denial, identify the process and the resource, and fix labels with semanage fcontext and restorecon. Use an existing SELinux boolean if it matches the need. Write a custom SELinux module or AppArmor local rule only for the access that is required, and review it with the application change.
+    verify:
+      - sudo ausearch -m AVC,USER_AVC -ts recent
+      - sudo journalctl -k -n 200 --no-pager --grep apparmor
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - NIST SP 800-53 Rev. 5 AC-3
+      - NIST SP 800-53 Rev. 5 CM-3
+      - NIST SP 800-53 Rev. 5 SI-4

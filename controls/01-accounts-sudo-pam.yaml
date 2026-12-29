@@ -1,0 +1,102 @@
+domain: accounts
+title: Accounts, sudo, and PAM
+guide: docs/02-accounts-sudo-pam.md
+controls:
+  - id: LNX-01
+    title: Give every administrator a named account
+    severity: high
+    rationale: Shared accounts make it impossible to tell who ran a command. Every access review and incident timeline depends on a stable login name.
+    implementation: Create one account per person, locally or through the site's identity provider. Put administrators in a dedicated group such as linux-admins. Disable the account on the day the person leaves and review interactive accounts every quarter.
+    verify:
+      - getent passwd
+      - sudo lastlog
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: User Accounts and Environment"
+      - NIST SP 800-53 Rev. 5 AC-2
+      - NIST SP 800-53 Rev. 5 IA-2
+  - id: LNX-02
+    title: Allow only root to have UID 0
+    severity: critical
+    rationale: Any account with UID 0 is root, regardless of its name. An extra UID 0 account is also a common sign that someone has kept access after gaining privileges.
+    implementation: Keep root as the only account with UID 0. Give every local user and group a unique ID. If you find another UID 0 account, preserve the account files and start the incident triage process before changing it.
+    verify:
+      - "awk -F: '$3 == 0 {print $1}' /etc/passwd"
+      - "awk -F: '{c[$3]++} END {for (u in c) if (c[u] > 1) print u, c[u]}' /etc/passwd"
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: User Accounts and Environment"
+      - "DISA STIG for RHEL and Ubuntu: Account management"
+      - NIST SP 800-53 Rev. 5 AC-2
+      - NIST SP 800-53 Rev. 5 AC-6
+  - id: LNX-03
+    title: Lock unused accounts and accounts without passwords
+    severity: critical
+    rationale: An account with an empty password hash can accept a login without authentication if the PAM stack allows null passwords. Old accounts remain valid until someone disables them.
+    implementation: Run sudo passwd -S for local accounts and review the status. Lock unused accounts with sudo usermod --lock --expiredate 1 <user>. Remove nullok from PAM password authentication after testing console access. Locking the password alone does not disable SSH key login, so also expire the account.
+    verify:
+      - "sudo awk -F: '$2 == \"\" {print $1}' /etc/shadow"
+      - sudo passwd -S -a
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: User Accounts and Environment"
+      - NIST SP 800-53 Rev. 5 AC-2
+      - NIST SP 800-53 Rev. 5 IA-5
+  - id: LNX-04
+    title: Prevent service accounts from getting interactive shells
+    severity: medium
+    rationale: Daemons do not need a login shell. A service account with a shell and a password gives anyone who captures its credentials a normal session.
+    implementation: Create service users with sudo useradd --system --no-create-home --shell /usr/sbin/nologin <name>. Give each daemon its own user. On older hosts the nologin path is /sbin/nologin; check with command -v nologin or ls.
+    verify:
+      - "awk -F: '$3 >= 1 && $3 < 1000 {print $1\": \"$7}' /etc/passwd"
+      - ls -l /usr/sbin/nologin
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: User Accounts and Environment"
+      - NIST SP 800-53 Rev. 5 AC-6
+      - NIST SP 800-53 Rev. 5 SC-39
+  - id: LNX-05
+    title: Grant sudo only for the commands each role needs
+    severity: high
+    rationale: Full sudo access is equivalent to root. Membership in docker, lxd, or adm can also be more powerful than it looks.
+    implementation: Remove blanket grants that are no longer needed. Add role files under /etc/sudoers.d/ with sudo visudo -f /etc/sudoers.d/60-ops, using absolute command paths and fixed arguments. Avoid commands that can start a shell or an editor, such as less, find, vi, and systemctl edit. Use mode 0440.
+    verify:
+      - sudo visudo -c
+      - sudo -l -U alice
+      - sudo cat /etc/sudoers /etc/sudoers.d/*
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - "DISA STIG for RHEL and Ubuntu: Privileged access"
+      - NIST SP 800-53 Rev. 5 AC-6
+      - NIST SP 800-53 Rev. 5 AC-5
+  - id: LNX-06
+    title: Require authentication for sudo and reset the environment
+    severity: high
+    rationale: NOPASSWD means a stolen session or a leaked SSH key can become root without another check. Passing the caller's environment to root lets the caller change how the command runs.
+    implementation: Set Defaults env_reset, secure_path, and timestamp_timeout=5 in a visudo-checked drop-in. Keep use_pty enabled and log sudo to syslog. Where automation needs unattended sudo, allow only a reviewed list of commands for a dedicated account and record an exception.
+    verify:
+      - sudo visudo -c
+      - sudo grep -RHE 'env_reset|timestamp_timeout|secure_path|NOPASSWD' /etc/sudoers /etc/sudoers.d
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - NIST SP 800-53 Rev. 5 AC-6
+      - NIST SP 800-53 Rev. 5 AU-2
+      - NIST SP 800-53 Rev. 5 IA-11
+  - id: LNX-07
+    title: Enforce password quality and modern password hashing
+    severity: medium
+    rationale: Local passwords still matter for sudo and console recovery even when SSH accepts only keys. Weak passwords and old hash formats make an offline copy of /etc/shadow easier to abuse.
+    implementation: Install libpam-pwquality (Debian and Ubuntu) or pam_pwquality (RHEL family). Set minlen = 14 and retry = 3 in /etc/security/pwquality.conf. Use yescrypt on current Debian and Ubuntu or the distribution default SHA512 or yescrypt on RHEL. Change the PAM stack with pam-auth-update or authselect, and test from a second session.
+    verify:
+      - cat /etc/security/pwquality.conf
+      - grep -E '^(ENCRYPT_METHOD|PASS_MAX_DAYS|PASS_MIN_DAYS)' /etc/login.defs
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - NIST SP 800-53 Rev. 5 IA-5
+  - id: LNX-08
+    title: Slow down and limit repeated authentication failures
+    severity: medium
+    rationale: Without a limit, anyone at the console or with a local service login can keep guessing passwords.
+    implementation: Enable pam_faillock through authselect on RHEL or pam-auth-update on Debian and Ubuntu. A reasonable starting point is deny = 5, fail_interval = 900, and unlock_time = 900 in /etc/security/faillock.conf. Keep a console recovery path and test that the policy does not lock the whole admin team.
+    verify:
+      - grep -Ev '^(#|$)' /etc/security/faillock.conf
+      - sudo faillock --user alice
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - NIST SP 800-53 Rev. 5 AC-7

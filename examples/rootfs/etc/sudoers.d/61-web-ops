@@ -1,0 +1,3 @@
+# Web operators may reload or check one service.
+Cmnd_Alias WEB_RELOAD = /usr/bin/systemctl reload nginx.service, /usr/bin/systemctl status nginx.service
+%web-ops ALL=(root) WEB_RELOAD

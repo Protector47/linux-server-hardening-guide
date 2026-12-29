@@ -1,0 +1,2 @@
+# Administrators on this host. Each command is authenticated and logged.
+%linux-admins ALL=(ALL:ALL) ALL

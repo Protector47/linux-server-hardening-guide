@@ -1,0 +1,68 @@
+domain: packages
+title: Patching and package sources
+guide: docs/04-patching.md
+controls:
+  - id: LNX-17
+    title: Run a supported distribution release
+    severity: critical
+    rationale: An end-of-life release stops receiving fixes for newly reported vulnerabilities. Configuration hardening does not replace those fixes.
+    implementation: Record the distribution, release, and end-of-support date for every server. Plan upgrades at least six months before that date. Enable paid extended support only as a time-limited bridge.
+    verify:
+      - cat /etc/os-release
+      - uname -r
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Initial Setup"
+      - NIST SP 800-53 Rev. 5 CM-8
+      - NIST SP 800-53 Rev. 5 SI-2
+  - id: LNX-18
+    title: Enable automatic installation of security updates
+    severity: high
+    rationale: Waiting for a monthly window leaves known vulnerabilities open on internet-facing servers.
+    implementation: On Debian and Ubuntu, install unattended-upgrades and keep security origins enabled in /etc/apt/apt.conf.d/20auto-upgrades and 50unattended-upgrades. On RHEL 8 and 9, Alma, and Rocky, install dnf-automatic, set upgrade_type = security and apply_updates = yes, and enable dnf-automatic-install.timer or the applicable timer. Check which timer your release uses.
+    verify:
+      - apt-config dump APT::Periodic
+      - systemctl list-timers --all
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Initial Setup"
+      - "DISA STIG for RHEL and Ubuntu: Software updates"
+      - NIST SP 800-53 Rev. 5 SI-2
+  - id: LNX-19
+    title: Set patch deadlines and review failed updates
+    severity: high
+    rationale: Automatic updates fail quietly when a mirror is down, a disk is full, or a package is held. Kernels also need a reboot before the fix is active.
+    implementation: Define deadlines, for example 72 hours for actively exploited issues and 14 days for other high severity fixes. Monitor update logs, held packages, and pending reboots. On Debian and Ubuntu check /var/run/reboot-required. On RHEL use needs-restarting -r from dnf-utils or yum-utils.
+    verify:
+      - dpkg --get-selections
+      - sudo journalctl -u apt-daily-upgrade.service -u dnf-automatic.service -n 100 --no-pager
+      - rpm -q kernel kernel-core
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: System Maintenance"
+      - NIST SP 800-53 Rev. 5 SI-2
+      - NIST SP 800-53 Rev. 5 CM-3
+  - id: LNX-20
+    title: Install packages only from signed, approved repositories
+    severity: critical
+    rationale: A package runs installation scripts as root. An unsigned repository or a repository key trusted for every source can replace any package on the host.
+    implementation: Keep GPG checking enabled. On APT, store each third-party key in /etc/apt/keyrings/ and reference it with Signed-By. Remove trusted=yes and [trusted=yes] entries. On DNF, set gpgcheck=1 globally and for each repository. Use HTTPS or the vendor's signed repository metadata, and remove repositories nobody owns.
+    verify:
+      - cat /etc/apt/sources.list /etc/apt/sources.list.d/*
+      - dnf repolist --enabled
+      - cat /etc/dnf/dnf.conf /etc/yum.repos.d/*
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Initial Setup"
+      - NIST SP 800-53 Rev. 5 SI-7
+      - NIST SP 800-53 Rev. 5 SR-4
+      - NIST SP 800-53 Rev. 5 CM-7
+  - id: LNX-21
+    title: Remove unused software and compilers from production servers
+    severity: low
+    rationale: Every installed package needs patching. Build tools and debugging utilities are rarely needed on a running application server.
+    implementation: Build a minimal server image. Review manually installed packages and remove those without an owner. Use apt autoremove --dry-run or dnf repoquery --unneeded to preview cleanup, then remove packages during a maintenance window.
+    verify:
+      - apt-mark showmanual
+      - dnf history list
+      - apt-get -s autoremove
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: System Maintenance"
+      - "DISA STIG for RHEL and Ubuntu: Least functionality"
+      - NIST SP 800-53 Rev. 5 CM-7

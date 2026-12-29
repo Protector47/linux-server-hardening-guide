@@ -1,0 +1,102 @@
+domain: ssh
+title: SSH
+guide: docs/03-ssh.md
+controls:
+  - id: LNX-09
+    title: Disable direct SSH login as root
+    severity: high
+    rationale: Root is a known username on every server. Direct root login also hides which administrator opened the session.
+    implementation: "Confirm that a named administrator can log in and run sudo. Then set PermitRootLogin no in /etc/ssh/sshd_config.d/00-hardening.conf. Check precedence: sshd uses the first value it obtains for most keywords."
+    verify:
+      - sudo /usr/sbin/sshd -T -C user=root,host=admin.example.com,addr=192.0.2.10
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - "DISA STIG for RHEL and Ubuntu: Remote access"
+      - NIST SP 800-53 Rev. 5 AC-6
+      - NIST SP 800-53 Rev. 5 AC-17
+  - id: LNX-10
+    title: Require public key authentication for SSH
+    severity: critical
+    rationale: Password login exposes every local account to repeated guessing. Public keys are not sent to the server and can be revoked per person.
+    implementation: Install and test each administrator's public key, then set PubkeyAuthentication yes, PasswordAuthentication no, and KbdInteractiveAuthentication no. If the server requires a second authentication factor, keep KbdInteractiveAuthentication enabled only for that PAM method and document the setup. Prefer Ed25519 keys, or RSA keys of at least 3072 bits for old clients.
+    verify:
+      - sudo /usr/sbin/sshd -T
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - NIST SP 800-53 Rev. 5 IA-2
+      - NIST SP 800-53 Rev. 5 IA-5
+      - NIST SP 800-53 Rev. 5 AC-17
+  - id: LNX-11
+    title: Allow SSH only for approved users and groups
+    severity: high
+    rationale: By default, every account that can authenticate may open an SSH session. That includes accounts created for other purposes.
+    implementation: Set AllowGroups linux-admins and add a separate group only for accounts that need file transfer. Avoid combining several AllowUsers and AllowGroups lists unless you need all of them to match, because each present list must allow the user.
+    verify:
+      - sudo /usr/sbin/sshd -T
+      - getent group linux-admins
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - NIST SP 800-53 Rev. 5 AC-3
+      - NIST SP 800-53 Rev. 5 AC-17
+  - id: LNX-12
+    title: Disable SSH forwarding and tunnels that the server does not need
+    severity: medium
+    rationale: Forwarding turns a normal shell server into a path to other networks. A forwarded agent can also be used by other processes on the remote host.
+    implementation: Set X11Forwarding no, AllowAgentForwarding no, PermitTunnel no, GatewayPorts no, and PermitUserEnvironment no. Set AllowTcpForwarding no and DisableForwarding yes on servers that are not jump hosts. For jump hosts, write a narrow Match block.
+    verify:
+      - sudo /usr/sbin/sshd -T
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - NIST SP 800-53 Rev. 5 AC-4
+      - NIST SP 800-53 Rev. 5 AC-17
+      - NIST SP 800-53 Rev. 5 CM-7
+  - id: LNX-13
+    title: Limit SSH authentication attempts and session timeouts
+    severity: medium
+    rationale: Long unauthenticated handshakes consume server processes. Idle administrative sessions are easy to reuse on an unattended workstation.
+    implementation: Set MaxAuthTries 4, LoginGraceTime 30, and MaxStartups 10:30:60. Set ClientAliveInterval 300 and ClientAliveCountMax 2 to drop disconnected clients. ClientAlive does not close an idle but connected session; use TMOUT in the shell or a terminal timeout if you need that.
+    verify:
+      - sudo /usr/sbin/sshd -T
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - "DISA STIG for RHEL and Ubuntu: Session management"
+      - NIST SP 800-53 Rev. 5 AC-7
+      - NIST SP 800-53 Rev. 5 AC-11
+      - NIST SP 800-53 Rev. 5 SC-5
+  - id: LNX-14
+    title: Disable host-based authentication and empty passwords
+    severity: high
+    rationale: Host-based authentication trusts another machine's assertion about the user. Empty passwords remove authentication entirely.
+    implementation: "Set HostbasedAuthentication no, PermitEmptyPasswords no, IgnoreRhosts yes, and StrictModes yes. Do not enable UsePAM no as a shortcut: PAM still enforces account restrictions on most distributions."
+    verify:
+      - sudo /usr/sbin/sshd -T
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - NIST SP 800-53 Rev. 5 IA-2
+      - NIST SP 800-53 Rev. 5 IA-5
+  - id: LNX-15
+    title: Restrict SSH to modern key exchange, cipher, and MAC algorithms
+    severity: medium
+    rationale: Older clients may negotiate deprecated algorithms if the server still offers them. Distribution defaults on current releases are mostly fine, but old custom configuration often adds weak ones back.
+    implementation: List supported algorithms with ssh -Q kex, ssh -Q cipher, and ssh -Q mac. Prefer curve25519-sha256, AES-GCM, chacha20-poly1305, and encrypt-then-MAC HMACs. On RHEL, Alma, and Rocky, prefer the system crypto policy (update-crypto-policies --show). Do not change this on FIPS hosts without checking the FIPS policy. Certificate issuance and TLS belong to a separate review.
+    verify:
+      - sudo /usr/sbin/sshd -T
+      - ssh -Q cipher
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - OpenSSH sshd_config manual page
+      - NIST SP 800-53 Rev. 5 SC-8
+      - NIST SP 800-53 Rev. 5 SC-13
+  - id: LNX-16
+    title: Log SSH authentication and key fingerprints at VERBOSE
+    severity: medium
+    rationale: VERBOSE records the fingerprint of the key used for each login. Without it, you know which account logged in but not which key.
+    implementation: Set LogLevel VERBOSE and SyslogFacility AUTH. Send the output to journald or the remote log collector. If the organization requires a login notice, put approved text in /etc/issue.net and set Banner /etc/issue.net.
+    verify:
+      - sudo /usr/sbin/sshd -T
+      - sudo journalctl -u ssh -u sshd -n 50 --no-pager
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Access, Authentication and Authorization"
+      - NIST SP 800-53 Rev. 5 AU-2
+      - NIST SP 800-53 Rev. 5 AU-3
+      - NIST SP 800-53 Rev. 5 AC-8

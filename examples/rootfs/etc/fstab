@@ -1,0 +1,7 @@
+# Illustrative fstab. Replace the UUIDs with values from blkid.
+# Do not copy this file onto a real server.
+UUID=11111111-1111-4111-8111-111111111111  /          ext4   defaults        0 1
+UUID=22222222-2222-4222-8222-222222222222  /tmp       ext4   defaults,nodev,nosuid,noexec  0 2
+UUID=33333333-3333-4333-8333-333333333333  /var/tmp   ext4   defaults,nodev,nosuid,noexec  0 2
+tmpfs                                      /dev/shm   tmpfs  defaults,nodev,nosuid,noexec,mode=1777  0 0
+UUID=44444444-4444-4444-8444-444444444444  /srv/data  ext4   defaults,nodev,nosuid  0 2

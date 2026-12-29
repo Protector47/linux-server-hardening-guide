@@ -1,0 +1,78 @@
+domain: network
+title: Services and host firewall
+guide: docs/06-firewall.md
+controls:
+  - id: LNX-33
+    title: Disable services and socket listeners the server does not need
+    severity: high
+    rationale: Default installations may start discovery, printing, or remote management services. Each listener is another program reachable from the network.
+    implementation: Compare running services and listening sockets with the server's build record. Remove unused services or disable them with systemctl disable --now <unit>. Check socket units as well, because a socket can start a disabled service.
+    verify:
+      - systemctl list-units --type=service --state=running --no-pager
+      - systemctl list-sockets --no-pager
+      - ss -lntup
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Services"
+      - "DISA STIG for RHEL and Ubuntu: Least functionality"
+      - NIST SP 800-53 Rev. 5 CM-7
+  - id: LNX-34
+    title: Bind administrative services to loopback or a management address
+    severity: high
+    rationale: Metrics endpoints and admin consoles often listen on every interface by default. Binding to a private address reduces who can reach them even if the firewall changes.
+    implementation: Configure each daemon's listen address explicitly. Use 127.0.0.1 or ::1 for services consumed only on the same host. Use SSH or the management network for administration. Remember that a firewall and a bind address are separate controls.
+    verify:
+      - ss -lntup
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Network Configuration"
+      - NIST SP 800-53 Rev. 5 SC-7
+      - NIST SP 800-53 Rev. 5 CM-7
+  - id: LNX-35
+    title: Default to denying inbound traffic
+    severity: critical
+    rationale: If the default policy accepts traffic, every new listener becomes reachable as soon as it starts.
+    implementation: Use nftables, firewalld, or ufw with a default drop for input and forwarded traffic, for both IPv4 and IPv6. Allow loopback, established connections, required ICMP and ICMPv6, and named service ports. Restrict SSH to the management network.
+    verify:
+      - sudo nft list ruleset
+      - sudo firewall-cmd --list-all-zones
+      - sudo ufw status verbose
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Firewall Configuration"
+      - "DISA STIG for RHEL and Ubuntu: Host firewall"
+      - NIST SP 800-53 Rev. 5 SC-7
+      - NIST SP 800-53 Rev. 5 CM-7
+  - id: LNX-36
+    title: Use one firewall manager and persist its rules
+    severity: medium
+    rationale: Two managers can overwrite each other's rules or leave an allow rule that nobody expects. Rules applied only at runtime disappear after a reboot.
+    implementation: "Choose the distribution's usual manager: ufw or nftables on Ubuntu and Debian, firewalld on RHEL, Alma, and Rocky. Save ufw rules, use firewall-cmd --permanent with a reload, or enable nftables.service. Reboot a test host and compare the rules."
+    verify:
+      - systemctl is-enabled nftables firewalld ufw
+      - sudo firewall-cmd --permanent --list-all
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Firewall Configuration"
+      - NIST SP 800-53 Rev. 5 CM-6
+      - NIST SP 800-53 Rev. 5 SC-7
+  - id: LNX-37
+    title: Restrict access to cron, at, and other scheduled jobs
+    severity: medium
+    rationale: Scheduled jobs run later with the permissions of the user who created them. They are also a place where unwanted persistence is easy to miss.
+    implementation: Set /etc/cron.allow to list users who need cron, and do the same with /etc/at.allow, or disable at if unused. Keep /etc/crontab and the cron directories owned by root and not writable by others. Review systemd timers together with cron.
+    verify:
+      - sudo ls -la /etc/crontab /etc/cron.d /etc/cron.daily /etc/cron.allow /etc/at.allow
+      - systemctl list-timers --all --no-pager
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Services"
+      - NIST SP 800-53 Rev. 5 AC-3
+      - NIST SP 800-53 Rev. 5 AC-6
+  - id: LNX-38
+    title: Run daemons as dedicated users with systemd restrictions
+    severity: high
+    rationale: A daemon running as root gives a compromise of that daemon full control of the server.
+    implementation: Create a systemd drop-in for each custom service. Start with User=, Group=, NoNewPrivileges=yes, PrivateTmp=yes, ProtectSystem=strict, ProtectHome=yes, and ReadWritePaths= for the directories it writes. Test the service after each change.
+    verify:
+      - systemctl cat myapp.service
+      - systemd-analyze security myapp.service --no-pager
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Services"
+      - NIST SP 800-53 Rev. 5 AC-6
+      - NIST SP 800-53 Rev. 5 SC-39

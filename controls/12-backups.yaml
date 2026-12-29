@@ -1,0 +1,53 @@
+domain: backups
+title: Backups and recovery
+guide: docs/01-rollout.md
+controls:
+  - id: LNX-57
+    title: Back up server data and configuration on a schedule
+    severity: high
+    rationale: A hardened server still needs to be rebuilt after disk failure, a bad change, or ransomware.
+    implementation: Define which paths and data are needed to rebuild the host, how often to copy them, and how much data loss is acceptable. Include /etc, application data, and a package list. Use application-aware dumps for databases. Alert on failed or missing backup jobs.
+    verify:
+      - systemctl list-timers --all --no-pager
+      - sudo journalctl -u backup.service -n 50 --no-pager
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: System Maintenance"
+      - NIST SP 800-53 Rev. 5 CP-9
+      - NIST SP 800-53 Rev. 5 CM-8
+  - id: LNX-58
+    title: Keep at least one backup copy beyond the server's reach
+    severity: high
+    rationale: If the server can delete its backups, anyone who controls the server can delete them too.
+    implementation: Use a pull-based backup system or append-only or immutable storage for at least one copy. Encrypt backups before sending them off the host and keep the decryption key somewhere other than the server.
+    verify:
+      - sudo systemctl cat backup.service
+      - findmnt -l -t nfs,nfs4,cifs
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: System Maintenance"
+      - NIST SP 800-53 Rev. 5 CP-9
+      - NIST SP 800-53 Rev. 5 SC-28
+      - NIST SP 800-53 Rev. 5 AC-6
+  - id: LNX-59
+    title: Test restoring a server and record the result
+    severity: medium
+    rationale: A backup job that reports success can still omit files or depend on a lost key.
+    implementation: Restore to an isolated test machine at least twice a year and after major changes. Check boot, services, data, and permissions. Record the time taken and fix anything that differed from the restore procedure.
+    verify:
+      - sudo journalctl -u backup.service --since '-30 days' --no-pager
+      - df -h
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: System Maintenance"
+      - NIST SP 800-53 Rev. 5 CP-10
+  - id: LNX-60
+    title: Remove access and data when retiring a server
+    severity: medium
+    rationale: Retired servers often remain in backup jobs, DNS, identity groups, and monitoring. Disks may still hold readable data.
+    implementation: Confirm the final backup or retention decision with the data owner. Revoke host keys, accounts, and access grants, remove the host from monitoring and patch groups, and sanitize storage according to the media type and the organization's retention rules.
+    verify:
+      - cat /etc/hostname
+      - lsblk
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: System Maintenance"
+      - NIST SP 800-53 Rev. 5 MP-6
+      - NIST SP 800-53 Rev. 5 CM-8
+      - NIST SP 800-53 Rev. 5 AC-2

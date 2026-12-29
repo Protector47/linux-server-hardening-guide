@@ -1,0 +1,79 @@
+domain: filesystem
+title: Filesystems, mounts, and permissions
+guide: docs/05-filesystem-kernel-boot.md
+controls:
+  - id: LNX-22
+    title: Use a separate /tmp filesystem
+    severity: medium
+    rationale: A full /tmp on the root filesystem can stop logging and system services. A separate mount also lets you apply mount restrictions.
+    implementation: Use a dedicated /tmp partition or systemd tmp.mount (tmpfs). On current Ubuntu and Debian, tmp.mount may already be enabled. Plan this at installation time; changing it later requires moving existing files during maintenance. Size tmpfs so it cannot exhaust memory.
+    verify:
+      - findmnt /tmp
+      - systemctl status tmp.mount --no-pager
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Initial Setup"
+      - NIST SP 800-53 Rev. 5 SC-5
+      - NIST SP 800-53 Rev. 5 CM-6
+  - id: LNX-23
+    title: Mount temporary filesystems with nodev, nosuid, and noexec
+    severity: medium
+    rationale: World-writable directories are where untrusted files usually land. noexec stops direct execution there, although it does not stop an interpreter from reading a script.
+    implementation: Set nodev,nosuid,noexec on /tmp, /var/tmp, and /dev/shm. For systemd mounts use a drop-in from systemctl edit tmp.mount. Test application installers before rolling out noexec, because some run helpers from /tmp.
+    verify:
+      - findmnt -no TARGET,FSTYPE,OPTIONS /tmp
+      - findmnt -no TARGET,FSTYPE,OPTIONS /dev/shm
+      - cat /etc/fstab
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Initial Setup"
+      - "DISA STIG for RHEL and Ubuntu: Filesystem mounts"
+      - NIST SP 800-53 Rev. 5 CM-7
+      - NIST SP 800-53 Rev. 5 AC-3
+  - id: LNX-24
+    title: Protect account, group, and sudo files
+    severity: critical
+    rationale: Readable shadow files expose password hashes. A writable passwd or sudoers file lets a local user become root.
+    implementation: Keep /etc/passwd and /etc/group owned by root and writable only by root (usually 0644). Keep /etc/shadow and /etc/gshadow at 0640 or stricter, owned by root and the distribution's shadow group, or root on RHEL. Keep sudoers files at 0440.
+    verify:
+      - sudo stat -c '%A %a %U %G %n' /etc/passwd /etc/group /etc/shadow /etc/gshadow /etc/sudoers
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: System Maintenance"
+      - NIST SP 800-53 Rev. 5 AC-3
+      - NIST SP 800-53 Rev. 5 AC-6
+  - id: LNX-25
+    title: Restrict home directories, SSH keys, and default umask
+    severity: high
+    rationale: Home directories hold keys, shell history, and application configuration. A writable SSH directory lets another user add a login key.
+    implementation: Set home directories to 0750 or 0700, .ssh to 0700, authorized_keys to 0600, and private keys to 0600. Set UMASK 027 in /etc/login.defs and check pam_umask and shell startup files, which can override it.
+    verify:
+      - sudo stat -c '%a %U %G %n' /home/* /home/*/.ssh /root/.ssh
+      - grep -E '^(UMASK|HOME_MODE)' /etc/login.defs
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: User Accounts and Environment"
+      - NIST SP 800-53 Rev. 5 AC-3
+      - NIST SP 800-53 Rev. 5 IA-5
+  - id: LNX-26
+    title: Review SUID, SGID, file capabilities, and world-writable files
+    severity: medium
+    rationale: A SUID root binary runs with root privileges for every caller. Custom or leftover SUID programs are rarely patched with the same care as distribution packages.
+    implementation: Record the SUID and SGID files and files with capabilities after building the server. Remove unneeded bits or file capabilities after identifying the owning package. Fix world-writable files and directories that lack the sticky bit, excluding pseudo filesystems.
+    verify:
+      - sudo find / -xdev -type f \( -perm -4000 -o -perm -2000 \) -ls
+      - sudo getcap -r /usr /bin /sbin 2>/dev/null
+      - sudo find / -xdev -type d -perm -0002 ! -perm -1000 -ls
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: System Maintenance"
+      - NIST SP 800-53 Rev. 5 AC-6
+      - NIST SP 800-53 Rev. 5 CM-7
+  - id: LNX-27
+    title: Disable unused filesystems and restrict removable media
+    severity: low
+    rationale: The kernel can load filesystem drivers automatically when a device is attached. Servers rarely need legacy formats such as cramfs or USB storage.
+    implementation: List loaded modules and decide which filesystems the server uses. Add install directives to /etc/modprobe.d/ for unused ones, for example install cramfs /bin/false. Do not disable squashfs on Ubuntu systems that use snap packages. Mount removable data media with nodev,nosuid,noexec.
+    verify:
+      - lsmod
+      - cat /etc/modprobe.d/*
+      - findmnt -l
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Initial Setup"
+      - NIST SP 800-53 Rev. 5 CM-7
+      - NIST SP 800-53 Rev. 5 MP-7

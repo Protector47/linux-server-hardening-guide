@@ -1,0 +1,30 @@
+domain: integrity
+title: File integrity
+guide: docs/09-file-integrity.md
+controls:
+  - id: LNX-49
+    title: Monitor system files with AIDE
+    severity: medium
+    rationale: AIDE compares files against a stored baseline. It finds changes that package verification misses, such as edits to local configuration.
+    implementation: Install aide on Debian and Ubuntu or aide on the RHEL family. Initialize the database right after building and patching a trusted server. Store the active database at the path in the AIDE configuration and schedule a daily check.
+    verify:
+      - sudo ls -l /var/lib/aide
+      - sudo aide --config-check
+      - systemctl list-timers --all --no-pager
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: System Maintenance"
+      - "DISA STIG for RHEL and Ubuntu: File integrity"
+      - NIST SP 800-53 Rev. 5 SI-7
+      - NIST SP 800-53 Rev. 5 CM-6
+  - id: LNX-50
+    title: Protect the integrity baseline and verify installed packages
+    severity: medium
+    rationale: An integrity database stored only on the host can be rewritten by root. Updating the baseline without reviewing changes turns unexpected modifications into approved ones.
+    implementation: Copy the AIDE database and reports to a separate system with restricted write access. Review every difference before accepting a new baseline, and do it as part of each approved patch window. Use package manager verification as a second check.
+    verify:
+      - sudo dpkg --verify
+      - sudo rpm -Va --nomtime
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: System Maintenance"
+      - NIST SP 800-53 Rev. 5 SI-7
+      - NIST SP 800-53 Rev. 5 AU-9

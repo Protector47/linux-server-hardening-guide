@@ -1,0 +1,98 @@
+domain: logging
+title: Logging, auditing, and time
+guide: docs/07-logging-auditd.md
+controls:
+  - id: LNX-39
+    title: Keep journald logs across reboots
+    severity: high
+    rationale: A volatile journal disappears on reboot, which removes the record of a crash or an intrusion that ended in one.
+    implementation: Set Storage=persistent in /etc/systemd/journald.conf.d/90-hardening.conf. Confirm that /var/log/journal exists after restarting systemd-journald.
+    verify:
+      - sudo journalctl --list-boots --no-pager
+      - ls -ld /var/log/journal
+      - systemd-analyze cat-config systemd/journald.conf
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Logging and Auditing"
+      - NIST SP 800-53 Rev. 5 AU-11
+      - NIST SP 800-53 Rev. 5 AU-12
+  - id: LNX-40
+    title: Set journal retention and restrict access to logs
+    severity: medium
+    rationale: Logs can contain usernames, addresses, and application data. Unbounded logs can fill the disk, while a very small limit erases evidence within hours.
+    implementation: Set SystemMaxUse, SystemKeepFree, and MaxRetentionSec according to disk size and the retention policy. Leave journal files at their default permissions. Limit membership in systemd-journal, adm, and wheel, because those groups can read logs.
+    verify:
+      - sudo journalctl --disk-usage
+      - ls -ld /var/log /var/log/journal
+      - getent group systemd-journal adm
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Logging and Auditing"
+      - NIST SP 800-53 Rev. 5 AU-4
+      - NIST SP 800-53 Rev. 5 AU-9
+      - NIST SP 800-53 Rev. 5 AU-11
+  - id: LNX-41
+    title: Forward security logs to a separate system
+    severity: high
+    rationale: Someone with root access can alter local logs. A copy on another system preserves evidence and lets monitoring alert on it.
+    implementation: Forward authentication, sudo, audit, and system logs with rsyslog, journal upload, or the organization's log agent. Use authenticated, encrypted transport. Alert when a host stops sending logs, and check both ends after any change.
+    verify:
+      - systemctl list-units --type=service --all --no-pager 'rsyslog*' 'systemd-journal-upload*'
+      - sudo journalctl -p warning -n 30 --no-pager
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Logging and Auditing"
+      - "DISA STIG for RHEL and Ubuntu: Remote logging"
+      - NIST SP 800-53 Rev. 5 AU-9
+      - NIST SP 800-53 Rev. 5 AU-6
+      - NIST SP 800-53 Rev. 5 SI-4
+  - id: LNX-42
+    title: Enable the Linux audit daemon
+    severity: high
+    rationale: auditd records kernel-level events such as changes to account files, execution of privileged commands, and time changes, tied to the original login user.
+    implementation: Install auditd on Debian and Ubuntu or audit on the RHEL family. Enable and start auditd. On Debian, check that the kernel parameter audit=1 is set if auditing does not start early enough.
+    verify:
+      - systemctl is-enabled auditd
+      - systemctl is-active auditd
+      - sudo auditctl -s
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Logging and Auditing"
+      - NIST SP 800-53 Rev. 5 AU-2
+      - NIST SP 800-53 Rev. 5 AU-12
+  - id: LNX-43
+    title: Record changes to identity, privileges, time, and audit settings
+    severity: high
+    rationale: Default audit rules differ between distributions. Missing rules leave gaps exactly where an administrator or an intruder changes access.
+    implementation: Install a rules file in /etc/audit/rules.d/ covering identity files, sudoers, SSH configuration, network configuration, cron and systemd units, time changes, and kernel module loading. Load rules with augenrules --load after reviewing them. Monitor the event volume for a day.
+    verify:
+      - sudo auditctl -l
+      - sudo cat /etc/audit/rules.d/*.rules
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Logging and Auditing"
+      - "DISA STIG for RHEL and Ubuntu: Audit events"
+      - NIST SP 800-53 Rev. 5 AU-2
+      - NIST SP 800-53 Rev. 5 AU-3
+      - NIST SP 800-53 Rev. 5 AU-12
+  - id: LNX-44
+    title: Protect audit logs and define what happens when audit storage fills
+    severity: medium
+    rationale: If audit storage fills, events are lost or the system stops, depending on configuration. The operator needs to choose that behavior in advance.
+    implementation: Set max_log_file, num_logs, space_left_action, admin_space_left_action, and disk_full_action in /etc/audit/auditd.conf. Keep /var/log/audit owned by root with mode 0700. Consider locking audit rules with -e 2 only on servers where operators accept a reboot for every rule change.
+    verify:
+      - sudo cat /etc/audit/auditd.conf
+      - sudo stat -c '%a %U %G %n' /var/log/audit
+      - sudo auditctl -s
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Logging and Auditing"
+      - NIST SP 800-53 Rev. 5 AU-4
+      - NIST SP 800-53 Rev. 5 AU-5
+      - NIST SP 800-53 Rev. 5 AU-9
+  - id: LNX-45
+    title: Synchronize time with approved time sources
+    severity: medium
+    rationale: Wrong clocks break log correlation, scheduled jobs, and authentication systems that depend on time.
+    implementation: Use one time client, usually chrony. Set the organization's NTP servers or the distribution defaults in /etc/chrony/chrony.conf (Debian and Ubuntu) or /etc/chrony.conf (RHEL family). Use NTS where the client and servers support it. Do not run chrony and systemd-timesyncd together.
+    verify:
+      - timedatectl show
+      - chronyc tracking
+      - chronyc -n sources
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Services"
+      - NIST SP 800-53 Rev. 5 AU-8

@@ -1,0 +1,41 @@
+domain: boot
+title: Boot loader and disk protection
+guide: docs/05-filesystem-kernel-boot.md
+controls:
+  - id: LNX-51
+    title: Require authentication to edit GRUB entries
+    severity: medium
+    rationale: Anyone with console access can edit a boot entry to start a root shell if the boot loader allows it.
+    implementation: Create a GRUB superuser with a PBKDF2 hash. On Debian and Ubuntu, add it through /etc/grub.d/40_custom. On RHEL, use grub2-setpassword. Keep normal entries bootable without a password so the server can reboot unattended. Store the password with the other recovery credentials.
+    verify:
+      - sudo ls -l /boot/grub/grub.cfg /boot/grub2/grub.cfg /boot/grub2/user.cfg
+      - sudo grep -c 'password_pbkdf2' /boot/grub/grub.cfg
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Initial Setup"
+      - "DISA STIG for RHEL and Ubuntu: Boot loader"
+      - NIST SP 800-53 Rev. 5 AC-3
+      - NIST SP 800-53 Rev. 5 PE-3
+  - id: LNX-52
+    title: Use UEFI Secure Boot where the platform supports it
+    severity: medium
+    rationale: Secure Boot checks signatures on the boot chain before the operating system starts, which makes it harder to replace the boot loader or kernel.
+    implementation: Enable UEFI Secure Boot in firmware or in the virtual machine settings. Enroll vendor keys for any third-party kernel modules through the distribution's MOK process. Set a firmware administrator password on physical servers and restrict virtual console access.
+    verify:
+      - mokutil --sb-state
+      - ls /sys/firmware/efi
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Initial Setup"
+      - NIST SP 800-53 Rev. 5 SI-7
+      - NIST SP 800-53 Rev. 5 PE-3
+  - id: LNX-53
+    title: Encrypt disks on servers that could be physically removed
+    severity: medium
+    rationale: Disk encryption protects data when a disk, a physical server, or a decommissioned virtual disk leaves your control.
+    implementation: Choose LUKS at installation for physical servers and edge devices. For cloud or virtual machines, use the platform's volume encryption if that meets the requirement. Back up LUKS headers and recovery keys offline, and test the unlock process, including unattended reboots.
+    verify:
+      - lsblk -f
+      - sudo cryptsetup status cryptroot
+    references:
+      - "CIS Benchmark for Ubuntu Linux, Debian Linux, and RHEL: Initial Setup"
+      - NIST SP 800-53 Rev. 5 SC-28
+      - NIST SP 800-53 Rev. 5 MP-6

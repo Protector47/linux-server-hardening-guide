@@ -1,0 +1,7 @@
+# Weak SSH configuration used only by tests.
+Include /etc/ssh/sshd_config.d/*.conf
+PermitRootLogin yes
+PasswordAuthentication no
+
+Match User backup
+    X11Forwarding yes

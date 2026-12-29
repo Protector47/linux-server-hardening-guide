@@ -1,0 +1,41 @@
+# Install as /etc/audit/rules.d/60-hardening.rules.
+# This file does not delete rules from earlier files and does not lock auditing.
+# If a watched path does not exist on your distribution, remove or change
+# that line. augenrules reports the failing line and continues.
+
+-b 8192
+--backlog_wait_time 60000
+-f 1
+
+# Local accounts and groups
+-w /etc/passwd -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/gshadow -p wa -k identity
+
+# Privilege and authentication configuration
+-w /etc/sudoers -p wa -k sudoers
+-w /etc/sudoers.d/ -p wa -k sudoers
+-w /etc/pam.d/ -p wa -k pam
+-w /etc/security/ -p wa -k pam
+
+# SSH
+-w /etc/ssh/sshd_config -p wa -k sshd
+-w /etc/ssh/sshd_config.d/ -p wa -k sshd
+
+# Time
+-w /etc/localtime -p wa -k time-change
+-w /etc/adjtime -p wa -k time-change
+
+# Scheduled jobs and boot services
+-w /etc/crontab -p wa -k scheduled-jobs
+-w /etc/cron.d/ -p wa -k scheduled-jobs
+-w /etc/systemd/system/ -p wa -k systemd-units
+
+# Network and firewall configuration
+-w /etc/hosts -p wa -k network
+-w /etc/hostname -p wa -k network
+-w /etc/issue -p wa -k system-files
+
+# Audit configuration
+-w /etc/audit/ -p wa -k audit-config
